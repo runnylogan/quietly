@@ -19,6 +19,7 @@ Markers: `[ ]` to do, `[~]` started (say where it stands), `[x]` done,
 - [~] **A restore says when its settings could not be saved** (28 December 2026): released in 1.2.31; not yet seen in a browser.
 - [~] **The options page says when a setting or rule list could not be saved**, and a restore that lost its settings holds the automatic backup (28 December 2026): released in 1.2.31; not yet seen in a browser.
 - [x] **The "Detect unknown banners" tick box is saved on its own** (28 December 2026): in 1.2.31; Jason updated to it and saw the setting remembered.
+- [~] **The toolbar badge (tick, search, cross) appears**, and the AMO validation warnings are cleared (28 December 2026; minimum Firefox now 140, 142 on Android): released in 1.2.32; the badge not yet seen in a browser.
 
 - [x] Design critique of 22 December 2026: all recommendations applied (report button removed, popup, cards, editor, contrast); checked in Chromium only.
 

@@ -4,6 +4,9 @@ import { runDiscovery, startTeach } from "./DiscoveryRunner.js";
 import { leavesSavingToUser, isGeneratedName, upgradeGeneratedRule } from "./Discovery.js";
 
 async function contentScriptRunner() {
+    // Before anything else reports on this page, the toolbar badge starts again.
+    if (window === window.parent) chrome.runtime.sendMessage("NewPage");
+
     if (document.contentType!=="text/html") return;
 
     // Figure out the URL
@@ -64,6 +67,9 @@ async function contentScriptRunner() {
             ConsentEngine.topFrameUrl = url;
 
             chrome.runtime.sendMessage("Searching");
+            // A page restored by Back or Forward is not run again, and the browser has dropped its badge.
+            let outcome = null;
+            window.addEventListener("pageshow", (event) => { if (event.persisted && outcome) chrome.runtime.sendMessage(outcome); });
             // Is a banner that a known rule recognised still on screen? A rule that ran, or a CMP that was
             // present but never showed (consent already given), leaves nothing for discovery to do.
             const knownBannerShowing = () => {
@@ -88,6 +94,7 @@ async function contentScriptRunner() {
                     result.consentTypes = consentTypes;
 
                     chrome.runtime.sendMessage("HandledCMP|"+JSON.stringify(result));
+                    outcome = "ShowHandled"; // not HandledCMP again, which would count it twice
                     // "Handled" only means the rule ran: if its banner is still on screen afterwards, discovery takes over.
                     const rule = customRules[evt.cmpName];
                     if (window === window.parent && !(rule && leavesSavingToUser(evt.cmpName, rule))) {
@@ -95,6 +102,7 @@ async function contentScriptRunner() {
                     }
                 } else {
                     chrome.runtime.sendMessage(evt.error ? "CMPError" : "NothingFound");
+                    if (evt.error) outcome = "CMPError";
                     // A known CMP can be recognised and still fail to clear the banner (Tesco's OneTrust is one):
                     // discovery then waits and only steps in if the banner is still on screen and nothing handled it.
                     const engineSawCMP = !!(ConsentEngine.singleton && ConsentEngine.singleton.triedCMPs.size > 0);

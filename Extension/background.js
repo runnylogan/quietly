@@ -3,13 +3,7 @@ import { scheduleBackup, pushRemote, seedBundledRules, needsSeeding, dropGistCon
 import { localGet, localSet } from './storage.js';
 import { generatedHost } from './Discovery.js';
 
-const STATUS = {
-    "INIT": 0,
-    "NOTHING": 1,
-    "SEARCHING": 2,
-    "ERROR": 3,
-    "HANDLED": 4
-}
+const TICK = "\u2714", CROSS = "\u2717", SEARCHING = "\uD83D\uDD0E";
 
 chrome.runtime.onMessage.addListener(function (message, sender, reply) {
     console.log("Got msg", message);
@@ -79,20 +73,34 @@ chrome.runtime.onMessage.addListener(function (message, sender, reply) {
             return true;
         }
 
+        // Sent by a tab's top frame as each page starts.
+        case "NewPage": {
+            if (sender.frameId === 0) showBadge(sender.tab.id, "", true);
+            reply();
+            return false;
+        }
+
+        case "ShowHandled": {
+            showBadge(sender.tab.id, TICK);
+            reply();
+            return false;
+        }
+
         case "CMPError": {
-            setUnlessHandled(sender.tab.id, "\u2717", STATUS.ERROR);
+            showBadge(sender.tab.id, CROSS);
 	    reply();
             return false;
         }
 
+        // Only the page itself says whether it is being searched: advert frames come and go.
         case "NothingFound": {
-            setUnlessHandled(sender.tab.id, "", STATUS.NOTHING);
+            if (sender.frameId === 0) showBadge(sender.tab.id, "");
 	    reply();
             return false;
         }
 
         case "Searching": {
-            setUnlessHandled(sender.tab.id, "\uD83D\uDD0E", STATUS.SEARCHING);
+            if (sender.frameId === 0) showBadge(sender.tab.id, SEARCHING);
 	    reply();
             return false;
         }
@@ -100,9 +108,7 @@ chrome.runtime.onMessage.addListener(function (message, sender, reply) {
         case "HandledCMP": {
             let json = JSON.parse(message.substring(message.indexOf("|")+1));
 
-            setBadgeCheckmark("\u2714", sender.tab.id);
-
-            tabStatusMap.set(sender.tab.id, STATUS.HANDLED);
+            showBadge(sender.tab.id, TICK);
 
             recordActivity(json, sender.tab.url);
 
@@ -132,28 +138,18 @@ chrome.runtime.onMessage.addListener(function (message, sender, reply) {
     }
 });
 
-// A tab that has been handled keeps its tick whatever its other frames report.
-function setUnlessHandled(tabId, badge, status) {
-    if (tabStatusMap.get(tabId) === STATUS.HANDLED) return;
-    setBadgeCheckmark(badge, tabId);
-    tabStatusMap.set(tabId, status);
-}
-
-function setBadgeCheckmark(text, id) {
-    if (chrome.browserAction){
-        if (chrome.browserAction.setBadgeText){
-            chrome.browserAction.setBadgeText({
-                text: text,
-                tabId: id
-            });
-        }
-        if (chrome.browserAction.setBadgeBackgroundColor){
-            chrome.browserAction.setBadgeBackgroundColor({
-                color: "white",
-                tabId: id
-            });
-        }
-    }
+// The badge itself is the record of a tab's state, so it survives the background page being suspended.
+// A tick says a rule ran, and stays until the next page; a cross gives way only to a tick.
+let badgeChain = Promise.resolve();
+function showBadge(tabId, text, newPage = false) {
+    const action = globalThis.browser?.action ?? globalThis.chrome.action;
+    if (!action) return;
+    badgeChain = badgeChain.then(async () => {
+        const shown = newPage ? "" : await action.getBadgeText({ tabId });
+        if (shown === TICK || (shown === CROSS && text !== TICK)) return;
+        await action.setBadgeText({ text, tabId });
+        await action.setBadgeBackgroundColor({ color: "white", tabId });
+    }).catch(() => {}); // the tab has been closed
 }
 
 function fetchRules(forceUpdate) {
@@ -251,15 +247,6 @@ async function forceRuleUpdate() {
     const custom = Object.keys(await GDPRConfig.getCustomRuleLists()).length;
     return { lists, total, custom };
 }
-
-let tabStatusMap = new Map();
-
-chrome.tabs.onUpdated.addListener((tabId, info, tab)=>{
-    if(info.status != null && info.status === "Loading") {
-        setBadgeCheckmark("", tabId);
-        tabStatusMap.set(tabId, STATUS.INIT);
-    }
-});
 
 async function fetchRulesList(ruleList) {
     try {

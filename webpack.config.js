@@ -3,6 +3,7 @@ const PACKAGE = require('./package.json');
 const ZipPlugin = require('zip-webpack-plugin');
 const CopyPlugin = require("copy-webpack-plugin");
 const path = require('path');
+const { DefinePlugin } = require('webpack');
 const glob = require("glob");
 module.exports = env=>({
   mode: 'production',
@@ -67,6 +68,7 @@ module.exports = env=>({
      ],
   },
   plugins: [
+    new DefinePlugin({ __TARGET__: JSON.stringify(env.target) }),
     new CopyPlugin({patterns: [{ from: "Extension/custom-rules.json", to: "custom-rules.json" }, {
         from: "Extension/manifest." + env.target + ".json",
         to: "manifest.json",

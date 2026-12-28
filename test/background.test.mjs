@@ -13,12 +13,20 @@ const local = {
     remove(keys, cb) { cb && cb(); }
 };
 let onMessage, onInstalled;
+const shownOn = {};
+const gone = async ({ tabId }) => { if (tabId === 99) throw new Error("No tab with id: 99"); };
+const action = {
+    getBadgeText: async (b) => { await gone(b); return shownOn[b.tabId] || ""; },
+    setBadgeText: async (b) => { await gone(b); shownOn[b.tabId] = b.text; },
+    setBadgeBackgroundColor: gone
+};
 const opened = [];
 const noop = () => {};
 globalThis.chrome = {
     storage: { local, sync: local, onChanged: { addListener: noop } },
     runtime: { onMessage: { addListener: (f) => { onMessage = f; } }, getURL: (p) => p,
         onInstalled: { addListener: (f) => { onInstalled = f; } } },
+    action,
     tabs: { onUpdated: { addListener: noop }, create: ({ url }) => opened.push(url) }
 };
 globalThis.fetch = async () => ({ json: async () => ({}) });
@@ -124,6 +132,34 @@ test("only a full store trims the history, and a restore that fails puts it back
     refuse((obj) => obj.ruleBackups?.length > 1 && obj.ruleBackups[0].id !== 2 || "customRuleLists" in obj, "QuotaExceededError");
     await assert.rejects(restore(), /QuotaExceededError/);
     assert.deepEqual(history(), [2, 1]);
+});
+
+test("the toolbar shows what happened on each page a tab loads", async () => {
+    const from = async (msg, frameId = 0, tabId = 7) => {
+        await send(msg, { tab: { id: tabId, url: "https://a.test/" }, frameId });
+        await new Promise((r) => setTimeout(r, 30));
+        return shownOn[tabId] || "";
+    };
+    const tick = "\u2714", cross = "\u2717", search = "\uD83D\uDD0E";
+
+    assert.equal(await from("Searching"), search);
+    assert.equal(await from("NothingFound", 3), search, "an advert's frame finding nothing says nothing about the page");
+    assert.equal(await from("NothingFound"), "");
+    assert.equal(await from("Searching", 3), "", "nor does its looking");
+    assert.equal(await from("CMPError", 3), cross, "a banner in a frame can fail");
+    assert.equal(await from("NothingFound"), cross, "and the page finding nothing does not hide that");
+    assert.equal(await from('HandledCMP|{"cmp":"x","clicks":1,"url":"a.test"}'), tick);
+    assert.equal(await from("CMPError", 3), tick);
+    assert.equal(await from("NewPage", 3), tick, "a frame loading is not a new page");
+    assert.equal(await from("NewPage"), "");
+    assert.equal(await from("Searching"), search, "the next page starts afresh");
+
+    // Back or Forward restored a handled page from memory: the browser has dropped its badge.
+    shownOn[7] = "";
+    assert.equal(await from("ShowHandled"), tick);
+
+    // The browser drops the badge of a closed tab: nothing may be left unhandled.
+    assert.equal(await from("Searching", 0, 99), "");
 });
 
 test("recent activity records the site from the content script's bare host", async () => {

@@ -71,6 +71,9 @@ https://addons.mozilla.org/developers/addons when it is ready, save it as $PWD/$
 fi
 
 hash="$(sha256sum "$xpi" | cut -d' ' -f1)"
+# The lowest Firefox the manifest accepts, so that an older one is not offered a version it would refuse.
+# Firefox reads only "gecko" here, on Android too.
+min="$(node -p 'require("./Extension/manifest.firefox.json").browser_specific_settings.gecko.strict_min_version')"
 cat > "$work/updates.json" <<JSON
 {
   "addons": {
@@ -79,7 +82,8 @@ cat > "$work/updates.json" <<JSON
         {
           "version": "$version",
           "update_link": "https://github.com/$repo/releases/download/$tag/$name",
-          "update_hash": "sha256:$hash"
+          "update_hash": "sha256:$hash",
+          "applications": { "gecko": { "strict_min_version": "$min" } }
         }
       ]
     }

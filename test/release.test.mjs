@@ -16,7 +16,7 @@ function setup(t) {
     for (const dir of [join(repo, "scripts"), join(repo, "Extension"), bin]) mkdirSync(dir, { recursive: true });
     copyFileSync(script, join(repo, "scripts/release-firefox.sh"));
     writeFileSync(join(repo, "package.json"), '{"version":"9.9.9"}\n');
-    writeFileSync(join(repo, "Extension/manifest.firefox.json"), '{"browser_specific_settings":{"gecko":{"id":"x@test"}}}\n');
+    writeFileSync(join(repo, "Extension/manifest.firefox.json"), '{"browser_specific_settings":{"gecko":{"id":"x@test","strict_min_version":"140.0"},"gecko_android":{"strict_min_version":"142.0"}}}\n');
     writeFileSync(join(repo, ".gitignore"), "dist/\n");
     writeFileSync(join(root, "keys"), "WEB_EXT_API_KEY=user:1:2\nWEB_EXT_API_SECRET=sekrit\n");
     const fake = (name, body) => { writeFileSync(join(bin, name), "#!/bin/bash\n" + body + "\n"); chmodSync(join(bin, name), 0o755); };
@@ -115,4 +115,10 @@ test("a failed update list can still be sent after later commits", (t) => {
     s.commit("roadmap");
     assert.equal(s.run().status, 0);
     assert.equal(s.feed().addons["x@test"].updates[0].version, "9.9.9");
+});
+
+test("the update list says which Firefox a version needs, so an older one is not offered it", (t) => {
+    const s = setup(t);
+    assert.equal(s.run().status, 0);
+    assert.deepEqual(s.feed().addons["x@test"].updates[0].applications, { gecko: { strict_min_version: "140.0" } });
 });

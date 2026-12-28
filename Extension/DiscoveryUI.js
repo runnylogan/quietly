@@ -107,9 +107,8 @@ export function showChoicePrompt(title, text, buttons) {
         const host = document.createElement("div");
         host.style.cssText = "all:initial;position:fixed;z-index:2147483647;right:16px;bottom:16px;";
         const shadow = host.attachShadow({ mode: "closed" });
-        const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-        shadow.innerHTML = `
-          <style>
+        const style = el("style");
+        style.textContent = `
             *{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
             .card{width:320px;max-width:calc(100vw - 32px);padding:14px 16px;border-radius:16px;background:#fff;color:#1b1f27;font-size:13px;line-height:1.45;
                   box-shadow:0 12px 40px rgba(16,24,40,.28),0 0 0 1px rgba(16,24,40,.08)}
@@ -122,13 +121,12 @@ export function showChoicePrompt(title, text, buttons) {
             .card{position:relative}h1{padding-right:28px}
             button.x{position:absolute;top:8px;right:8px;background:none;color:inherit;font-size:18px;line-height:1;padding:4px 8px}
             button:focus-visible{outline:3px solid #9db4ff;outline-offset:2px}
-          </style>
-          <div class="card" role="dialog" aria-label="Quietly">
-            <h1>${esc(title)}</h1>
-            <p>${esc(text)}</p>
-            <div class="actions">${buttons.map(([id, label, primary]) => `<button data-id="${esc(id)}" class="${primary ? "" : "ghost"}">${esc(label)}</button>`).join("")}</div>
-            <button class="x" data-id="close" aria-label="Close">×</button>
-          </div>`;
+          `;
+        shadow.append(style, el("div", { class: "card", role: "dialog", "aria-label": "Quietly" },
+            el("h1", {}, title),
+            el("p", {}, text),
+            el("div", { class: "actions" }, buttons.map(([id, label, primary]) => el("button", { "data-id": id, class: primary ? "" : "ghost" }, label))),
+            el("button", { class: "x", "data-id": "close", "aria-label": "Close" }, "×")));
         document.documentElement.appendChild(host);
         const finish = (v) => { host.remove(); resolve(v); };
         shadow.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => finish(b.dataset.id)));

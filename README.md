@@ -52,12 +52,12 @@ The downloaded rule list is still Consent-O-Matic's, so fixes made there reach Q
 ## What it connects to
 
 - The rule lists you have configured (by default Consent-O-Matic's, on GitHub).
-- Your backup repository, if you set one up. Firefox 140 and later asks your permission first.
+- Your backup repository, if you set one up. Firefox asks your permission first.
 - GitHub, when Firefox checks for a new version of Quietly.
 
 ## Install
 
-Firefox is the only browser with releases. Download the `.xpi` from the
+Firefox is the only browser with releases, and needs version 140 or later (142 on Android). Download the `.xpi` from the
 [latest release](https://github.com/runnylogan/quietly/releases/latest), then in `about:addons`
 choose the gear, **Install Add-on From File**. It is signed by Mozilla and updates itself.
 

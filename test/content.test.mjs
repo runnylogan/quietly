@@ -54,3 +54,9 @@ test("a saved rule (in the old host format) unticks a declined toggle, saves and
     assert.equal(result.clicks, 2);
     assert.equal(result.source, "custom rule");
 });
+
+test("a page brought back by Back or Forward says again what happened on it, without counting it twice", () => {
+    const restore = (persisted) => { sent.length = 0; w.dispatchEvent(new w.PageTransitionEvent("pageshow", { persisted })); return sent; };
+    assert.deepEqual(restore(false), [], "an ordinary load has nothing to repeat");
+    assert.deepEqual(restore(true), ["ShowHandled"]);
+});

@@ -42,7 +42,8 @@ export default class Tools {
                 top = top.shadowRoot;
             } else if (top.openOrClosedShadowRoot){ // Firefox
     	        top = top.openOrClosedShadowRoot;
-            } else if (top instanceof HTMLElement && chrome && chrome.dom && chrome.dom.openOrClosedShadowRoot(top)){ // Chromium
+            // __TARGET__ is set by the build: the Firefox one leaves out an API it does not have.
+            } else if ((typeof __TARGET__ === "undefined" || __TARGET__ !== "firefox") && top instanceof HTMLElement && chrome?.dom?.openOrClosedShadowRoot(top)){ // Chromium
     	        top = chrome.dom.openOrClosedShadowRoot(top);
             }
             possibleTargets = Array.from(top.querySelectorAll(options.selector));
