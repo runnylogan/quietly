@@ -18,7 +18,7 @@ Markers: `[ ]` to do, `[~]` started (say where it stands), `[x]` done,
 - [~] **The "more options" prompt's button names what it presses** instead of "Open it" (asked by Jason, 28 December 2026): released in 1.2.31; not yet seen in a browser.
 - [~] **A restore says when its settings could not be saved** (28 December 2026): released in 1.2.31; not yet seen in a browser.
 - [~] **The options page says when a setting or rule list could not be saved**, and a restore that lost its settings holds the automatic backup (28 December 2026): released in 1.2.31; not yet seen in a browser.
-- [~] **The "Detect unknown banners" tick box is saved on its own** (28 December 2026): released in 1.2.31; not yet seen in a browser.
+- [x] **The "Detect unknown banners" tick box is saved on its own** (28 December 2026): in 1.2.31; Jason updated to it and saw the setting remembered.
 
 - [x] Design critique of 22 December 2026: all recommendations applied (report button removed, popup, cards, editor, contrast); checked in Chromium only.
 
