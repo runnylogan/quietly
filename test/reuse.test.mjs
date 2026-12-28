@@ -20,7 +20,7 @@ const local = {
 const sent = [];
 globalThis.chrome = {
     storage: { local, sync: local },
-    runtime: { getManifest: () => ({ version: "1" }), sendMessage: (m, cb) => { sent.push(m); cb && cb(); return Promise.resolve(); } }
+    runtime: { getManifest: () => ({ version: "1" }), sendMessage: (m, cb) => { sent.push(m); cb && cb({ ok: true }); return Promise.resolve(); } }
 };
 
 const { discover } = await import("../Extension/Discovery.js");

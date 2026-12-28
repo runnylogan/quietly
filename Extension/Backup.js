@@ -1,10 +1,11 @@
 import GDPRConfig from "./GDPRConfig.js";
-import { localGet, localSet, localSetAll, localRemove } from "./storage.js";
+import { localGet, localSet, localSetAll, localRemove, localSetOrThrow } from "./storage.js";
 
 export const BACKUP_FORMAT = "consent-o-matic-backup";
 export const BACKUP_VERSION = 1;
 const isCompleteRule = (r) => Boolean(r) && Array.isArray(r.detectors) && Array.isArray(r.methods);
 const SNAPSHOT_KEY = "ruleBackups";
+const HOLD_KEY = "backupHeldAfterRestore"; // set while what is here is part restored: no automatic push then
 const MAX_SNAPSHOTS = 10;
 
 export async function buildBackup() {
@@ -49,29 +50,49 @@ export async function applyBackup(obj, mode = "merge", { settings = true } = {})
     const choices = settings && mode === "replace";
     obj = normaliseImport(obj);
     validateBackup(obj);
+    const history = await listSnapshots();
     await snapshotLocal("before-restore");
 
     const incoming = Object.assign({}, obj.customRuleLists);
     delete incoming["$schema"];
-    await GDPRConfig.updateCustomRuleLists((current) => Object.assign({}, mode === "replace" ? {} : current, incoming));
+    try {
+        await GDPRConfig.updateCustomRuleLists((current) => Object.assign({}, mode === "replace" ? {} : current, incoming));
+    } catch (e) {
+        // Nothing changed, so copies dropped to make room for this restore go back.
+        await localSet(SNAPSHOT_KEY, history);
+        throw e;
+    }
 
     if (settings) {
         // Settings come from a file or repository: accept only the shapes the extension itself writes.
+        // One the browser refuses does not stop the others being written.
+        const writes = [];
+        // Caught as each is started, so that none is left unhandled while the next is being prepared.
+        const write = (saved) => writes.push(saved.then(() => null, (e) => e));
         if (Array.isArray(obj.ruleLists)) {
             const urls = obj.ruleLists.filter((u) => typeof u === "string" && /^https?:\/\//i.test(u));
             const existing = mode === "replace" ? [] : await GDPRConfig.getRuleLists();
-            await GDPRConfig.setRuleLists(Array.from(new Set([...existing, ...urls])));
+            write(GDPRConfig.setRuleLists(Array.from(new Set([...existing, ...urls]))));
         }
         if (choices && obj.consentValues && typeof obj.consentValues === "object") {
             const cv = {};
             for (const k of Object.keys(GDPRConfig.defaultValues)) if (typeof obj.consentValues[k] === "boolean") cv[k] = obj.consentValues[k];
-            await GDPRConfig.setConsentValues(Object.assign(await GDPRConfig.getConsentValues(), cv));
+            write(GDPRConfig.setConsentValues(Object.assign(await GDPRConfig.getConsentValues(), cv)));
         }
         if (choices && obj.generalSettings && typeof obj.generalSettings === "object") {
             const gs = {};
             for (const [k, v] of Object.entries(obj.generalSettings)) if (typeof v === "boolean") gs[k] = v;
-            await GDPRConfig.setGeneralSettings(Object.assign(await GDPRConfig.getGeneralSettings(), gs));
+            write(GDPRConfig.setGeneralSettings(Object.assign(await GDPRConfig.getGeneralSettings(), gs)));
         }
+        const refused = (await Promise.all(writes)).find(Boolean);
+        if (refused) {
+            // What is here now is part old: hold the automatic push rather than write it over the backup.
+            await localSet(HOLD_KEY, true);
+            const paused = (await getRemote()).enabled ? ". Automatic backup is paused until you press “Back up now”." : "";
+            throw Object.assign(new Error("The rules were restored, but not all the settings: " + refused.message + paused), { partial: true });
+        }
+        // Only a file that holds every setting puts right what an earlier restore left behind.
+        if (choices && obj.ruleLists && obj.consentValues && obj.generalSettings) await localRemove([HOLD_KEY]);
     }
     return Object.keys(incoming).length;
 }
@@ -89,7 +110,18 @@ export async function snapshotLocal(reason = "auto") {
     if (last && JSON.stringify(last.backup.customRuleLists) === JSON.stringify(backup.customRuleLists)) return last;
     const entry = { id: Date.now(), reason, ruleCount: Object.keys(backup.customRuleLists).length, backup };
     const next = [entry, ...snaps].slice(0, MAX_SNAPSHOTS);
-    await localSet(SNAPSHOT_KEY, next);
+    // A restore relies on this copy to be undone, so a refused write must not pass unnoticed. Where there is no room,
+    // a restore drops the oldest
+    // copies first. An automatic snapshot does not: the history is where a deleted rule is still found.
+    const fewest = reason === "auto" ? next.length : 1;
+    for (let keep = next.length; ; keep--) {
+        try {
+            await localSetOrThrow(SNAPSHOT_KEY, next.slice(0, keep));
+            break;
+        } catch (e) {
+            if (keep === fewest || !/quota/i.test(e.message)) throw new Error("Could not keep a safety copy of the current rules: " + e.message);
+        }
+    }
     return entry;
 }
 
@@ -140,7 +172,7 @@ export async function setRemote(cfg) {
     if (next.dir.split("/").some((part) => part === "." || part === "..")) throw new Error("Folder must not contain . or .. segments");
     // Installs that pushed before the link was recorded: a stored hash shows the old target is theirs.
     if (!(await localGet(LINK_KEY, "")) && await localGet(HASH_KEY, "")) await localSet(LINK_KEY, targetOf(previous));
-    await localSet(REMOTE_KEY, next);
+    await localSetOrThrow(REMOTE_KEY, next);
     await localSet(HASH_KEY, ""); // new target: push again even if content is unchanged
     return next;
 }
@@ -280,6 +312,11 @@ async function pushRemoteNow({ force = false } = {}) {
     const lastHash = await localGet(HASH_KEY, "");
     if (!force && hash === lastHash) return "unchanged";
 
+    if (!force && await localGet(HOLD_KEY, false)) {
+        await setStatus(false, "Automatic backup is paused: the last restore did not save all your settings. Check them, then press “Back up now”.");
+        return "held";
+    }
+
     if (!(await backupAllowed())) {
         await setStatus(false, "Firefox has not allowed this backup to send browsing activity. Press \u201cSave\u201d and allow it.");
         return "held";
@@ -297,6 +334,7 @@ async function pushRemoteNow({ force = false } = {}) {
         await putFile(cfg, "custom-rules.json", JSON.stringify(rulesOnly, null, 2) + "\n", message);
         await localSet(HASH_KEY, hash);
         await localSet(LINK_KEY, targetOf(cfg));
+        await localRemove([HOLD_KEY]);
         await setStatus(true, message);
         return "pushed";
     } catch (e) {

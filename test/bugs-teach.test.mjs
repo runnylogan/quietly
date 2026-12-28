@@ -32,7 +32,7 @@ globalThis.chrome = {
         getManifest: () => ({ version: "1" }), onMessage: { addListener: (f) => { startTeach = f; } },
         sendMessage(m, reply) {
             if (m === "GetRuleList") reply([]);
-            if (m.startsWith("AddCustomRule|")) { data.customRuleLists = JSON.parse(m.slice(14)); reply(); }
+            if (m.startsWith("AddCustomRule|")) { data.customRuleLists = JSON.parse(m.slice(14)); reply({ ok: true }); }
             if (m.startsWith("HandledCMP|")) handled(JSON.parse(m.slice(11)));
         }
     }

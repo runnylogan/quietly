@@ -63,12 +63,13 @@ if (optionsUL){
                 discoveryEnabled: discoveryInput.checked
             });
 
-            GDPRConfig.setGeneralSettings(newGeneralSettings);
+            GDPRConfig.setGeneralSettings(newGeneralSettings).catch(saveFailed);
         }
 
         hideOrPipForm.addEventListener("input", ()=>{
             saveGeneralSettings();
         });
+        discoveryInput.addEventListener("input", saveGeneralSettings);
     });
 
     let consentPromise = Promise.all([GDPRConfig.getConsentTypes(), translationsReady]).then(([consentTypes]) => {
@@ -93,7 +94,7 @@ if (optionsUL){
     });
 
     document.querySelector("#clearDebugFlags").addEventListener("click", ()=>{
-        GDPRConfig.setDebugValues({}).then(()=>{
+        GDPRConfig.setDebugValues({}).catch(saveFailed).then(()=>{
             GDPRConfig.getDebugFlags().then((debugFlags)=>{
                 debugFlags.forEach((debugFlag)=>{
                     let optionLi = document.querySelector("ul.flags li[data-name='"+debugFlag.name+"']");
@@ -175,9 +176,7 @@ if (optionsUL){
                 ruleUL.appendChild(optionLI);
 
                 button.addEventListener("click", function () {
-                    GDPRConfig.removeRuleList(ruleList).then(() => {
-                        updateRuleList();
-                    });
+                    GDPRConfig.removeRuleList(ruleList).catch(saveFailed).then(updateRuleList);
                 });
             });
         });
@@ -211,7 +210,10 @@ if (optionsUL){
                 list.appendChild(li);
                 button.addEventListener("click", () => {
                     if (!confirm("Delete the rule \u201c" + name + "\u201d? It stays in your local history and GitHub backups.")) return;
-                    chrome.runtime.sendMessage("DeleteCustomRule|" + name, () => renderCustomRules());
+                    chrome.runtime.sendMessage("DeleteCustomRule|" + name, (answer) => {
+                        if (!answer?.ok) alert("Couldn’t delete the rule" + (answer?.error ? ": " + answer.error : "."));
+                        renderCustomRules();
+                    });
                 });
             });
         });
@@ -224,8 +226,9 @@ if (optionsUL){
     document.querySelector("#urladd").addEventListener("click", function (evt) {
         let ruleList = document.querySelector("#newurl").value;
         document.querySelector("#newurl").value = "";
-        GDPRConfig.addRuleList(ruleList).then(() => {
-            updateRuleList();
+        GDPRConfig.addRuleList(ruleList).then(updateRuleList, (e) => {
+            document.querySelector("#newurl").value = ruleList; // not to be typed again
+            saveFailed(e);
         });
     });
 
@@ -244,6 +247,19 @@ if (optionsUL){
 
     // ---- Backup & restore ----
     const setBackupStatus = statusSetter(document.querySelector("#backupStatus"));
+
+    // Where only the settings were lost, the rules did change and there is a new safety copy to show.
+    function restoreFailed(e) {
+        setBackupStatus(e.partial ? e.message : "Restore failed: " + e.message, false);
+        afterRestore();
+    }
+
+    // Choices left on screen from before would be saved back over the restored ones by the next click.
+    function afterRestore() {
+        renderSnapshots();
+        showStoredSettings();
+        updateRuleList();
+    }
 
     async function renderSnapshots() {
         const list = document.querySelector("#snapshotList");
@@ -267,8 +283,8 @@ if (optionsUL){
                 try {
                     const count = await applyBackup(snap.backup, document.querySelector("#backupReplace").checked ? "replace" : "merge");
                     setBackupStatus("Restored " + plural(count, "rule") + " from snapshot.");
-                    renderSnapshots();
-                } catch (e) { setBackupStatus("Restore failed: " + e.message, false); }
+                    afterRestore();
+                } catch (e) { restoreFailed(e); }
             });
             li.append(label, btn);
             list.appendChild(li);
@@ -294,9 +310,9 @@ if (optionsUL){
             const obj = JSON.parse(await file.text());
             const count = await applyBackup(obj, document.querySelector("#backupReplace").checked ? "replace" : "merge");
             setBackupStatus("Restored " + plural(count, "rule") + " from " + file.name + ".");
-            renderSnapshots();
+            afterRestore();
         } catch (e) {
-            setBackupStatus("Restore failed: " + e.message, false);
+            restoreFailed(e);
         }
     });
 
@@ -364,8 +380,11 @@ if (optionsUL){
             const count = await restoreRemote(field("backupReplace").checked ? "replace" : "merge");
             setBackupStatus("Restored " + plural(count, "rule") + " from the repository.");
             setRemoteStatus("Restored " + plural(count, "rule") + " from the repository.");
-            renderSnapshots();
-        } catch (e) { setRemoteStatus(e.message, false); }
+            afterRestore();
+        } catch (e) {
+            setRemoteStatus(e.message, false);
+            if (e.partial) afterRestore();
+        }
     });
     loadRemote();
 
@@ -401,18 +420,38 @@ if (optionsUL){
         updateLog();
     }
 
+    // The page must not go on showing what the browser would not store.
+    function saveFailed(e) {
+        alert("Couldn’t save that: " + e.message);
+        showStoredSettings();
+    }
+
+    async function showStoredSettings() {
+        for (const [list, values] of [[optionsUL, await GDPRConfig.getConsentValues()], [debugUL, await GDPRConfig.getDebugValues()]]) {
+            list.querySelectorAll("li input").forEach((input) => {
+                input.checked = Boolean(values[input.id]);
+                const li = input.closest("li");
+                li.querySelector(".knob").setAttribute("aria-checked", String(input.checked));
+                li.classList.toggle("active", input.checked);
+            });
+        }
+        const general = await GDPRConfig.getGeneralSettings();
+        document.querySelector("#hideOrPip").elements.hideOrPip.value = general.hideInsteadOfPIP ? "hide" : "pip";
+        document.querySelector("#discoveryEnabled").checked = general.discoveryEnabled !== false;
+    }
+
     function saveSettings() {
         let consentValues = {};
         optionsUL.querySelectorAll("li input").forEach((input) => {
             consentValues[input.id] = input.checked;
         });
-        GDPRConfig.setConsentValues(consentValues);
+        const consentSaved = GDPRConfig.setConsentValues(consentValues);
 
         let debugFlags = {};
         debugUL.querySelectorAll("li input").forEach((input) => {
             debugFlags[input.id] = input.checked;
         });
-        GDPRConfig.setDebugValues(debugFlags);
+        Promise.all([consentSaved, GDPRConfig.setDebugValues(debugFlags)]).catch(saveFailed); // one message for both
     }
 
     function describeSettings(types) {

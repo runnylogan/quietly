@@ -13,7 +13,12 @@ Markers: `[ ]` to do, `[~]` started (say where it stands), `[x]` done,
 - [~] **Press a one-click "essentials only" button without asking** when every category is off; the other prompt's button now names what it will press: in 1.2.25; the unasked click is not yet seen on a real site (the one site tried asked, because a category was allowed).
 - [ ] **Drop the confirmation click** on reused rules, once reuse has proved reliable (asked by Jason, 22 December 2026).
 - [ ] Try the current build on real sites: teach, reload, reuse, "Not a banner", Back up now.
-- [ ] A failed rule save is reported to the page as a success (`background.js`).
+- [~] **A failed rule save now says so** (27 December 2026), on the site's page and in the editor: released in 1.2.31; not yet seen in a browser.
+- [~] **A restore stops if the safety snapshot cannot be written, and a failed delete says so** (28 December 2026): released in 1.2.31; not yet seen in a browser.
+- [~] **The "more options" prompt's button names what it presses** instead of "Open it" (asked by Jason, 28 December 2026): released in 1.2.31; not yet seen in a browser.
+- [~] **A restore says when its settings could not be saved** (28 December 2026): released in 1.2.31; not yet seen in a browser.
+- [~] **The options page says when a setting or rule list could not be saved**, and a restore that lost its settings holds the automatic backup (28 December 2026): released in 1.2.31; not yet seen in a browser.
+- [~] **The "Detect unknown banners" tick box is saved on its own** (28 December 2026): released in 1.2.31; not yet seen in a browser.
 
 - [x] Design critique of 22 December 2026: all recommendations applied (report button removed, popup, cards, editor, contrast); checked in Chromium only.
 

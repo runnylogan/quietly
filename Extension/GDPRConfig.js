@@ -1,4 +1,4 @@
-import { localGet, localSet, syncGet, syncSet } from "./storage.js";
+import { localGet, localSet, localSetOrThrow, syncGet, syncSet, syncSetOrThrow } from "./storage.js";
 
 let customRuleChain = Promise.resolve();
 
@@ -42,7 +42,7 @@ export default class GDPRConfig {
     }
 
     static setCustomRuleLists(lists) {
-        return localSet("customRuleLists", lists);
+        return localSetOrThrow("customRuleLists", lists);
     }
 
     static getRuleLists() {
@@ -50,7 +50,7 @@ export default class GDPRConfig {
     }
 
     static setRuleLists(lists) {
-        return syncSet("ruleLists", lists);
+        return syncSetOrThrow("ruleLists", lists);
     }
 
     static async removeRuleList(list) {
@@ -140,15 +140,15 @@ export default class GDPRConfig {
     }
 
     static setConsentValues(consentValues) {
-        return syncSet("consentValues", Object.assign({}, GDPRConfig.defaultValues, consentValues));
+        return syncSetOrThrow("consentValues", Object.assign({}, GDPRConfig.defaultValues, consentValues));
     }
 
     static setDebugValues(newDebugValues) {
-        return syncSet("debugFlags", newDebugValues);
+        return syncSetOrThrow("debugFlags", newDebugValues);
     }
 
     static setGeneralSettings(newGeneralSettings) {
-        return syncSet("generalSettings", newGeneralSettings);
+        return syncSetOrThrow("generalSettings", newGeneralSettings);
     }
 }
 

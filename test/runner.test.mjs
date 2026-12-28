@@ -23,9 +23,10 @@ const local = {
     remove(keys, cb) { [].concat(keys).forEach(k => delete data[k]); cb && cb(); }
 };
 const sent = [];
+let answer = { ok: true };
 globalThis.chrome = {
     storage: { local, sync: local },
-    runtime: { getManifest: () => ({ version: "1" }), sendMessage: (m, cb) => { sent.push(m); cb && cb(); return Promise.resolve(); } }
+    runtime: { getManifest: () => ({ version: "1" }), sendMessage: (m, cb) => { sent.push(m); cb && cb(answer); return Promise.resolve(); } }
 };
 
 const ConsentEngine = (await import("../Extension/ConsentEngine.js")).default;
@@ -64,4 +65,25 @@ test("Teach it on the review card keeps the opener rule, and Teach cannot stack 
     const added = sent.filter((m) => m.startsWith("AddCustomRule|")).map((m) => Object.keys(JSON.parse(m.slice(14)))[0]);
     assert.equal(added.length, 2, added.join());
     assert.equal(added[1], "auto:a.test:p:open");
+});
+
+// Last: startTeach leaves discovery switched off for the rest of the run.
+test("a rule that could not be saved is said to be unsaved", async () => {
+    answer = { ok: false, error: "QuotaExceededError" };
+    roots.length = 0;
+    const done = startTeach(ctx);
+    await tick();
+    await pick("#cookie-banner p");
+    await press("Skip");
+    await pick("#mk");
+    await press("Done");
+    await pick("#s");
+    await press("Skip");
+    await press("Skip");
+    await press("Save");
+    assert.equal(panels(), 1, "a message is showing");
+    assert.match(roots.at(-1).textContent, /Couldn’t save the rule.*The new rule was not saved: QuotaExceededError.*I’ll still apply it to this page once/s);
+    await press("OK");
+    await done;
+    assert.equal(panels(), 0);
 });

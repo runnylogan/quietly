@@ -19,8 +19,9 @@ dom.window.Element.prototype.attachShadow = function (o) { const r = attach.call
 
 const sent = [];
 const stored = {};
+let answer = () => ({ ok: true });
 const local = { get(defaults, cb) { cb({ ...defaults, ...stored }); }, set(obj, cb) { cb && cb(); }, remove(keys, cb) { cb && cb(); } };
-globalThis.chrome = { storage: { local, sync: local }, runtime: { getManifest: () => ({ version: "1" }), sendMessage: (m, cb) => { sent.push(m); cb && cb(); return Promise.resolve(); } } };
+globalThis.chrome = { storage: { local, sync: local }, runtime: { getManifest: () => ({ version: "1" }), sendMessage: (m, cb) => { sent.push(m); cb && cb(answer(m)); return Promise.resolve(); } } };
 
 const { discover, classifyButtons } = await import("../Extension/Discovery.js");
 const { runDiscovery, matchSavedRule } = await import("../Extension/DiscoveryRunner.js");
@@ -158,7 +159,7 @@ test("a rule already saved for the site is not replaced without asking", async (
     delete stored.customRuleLists;
 });
 
-test("a one-click page reached through Open it keeps the rule that leads there", async () => {
+test("a one-click page reached through the options control keeps the rule that leads there", async () => {
     stored.discoveryPending = { ts: Date.now(), fromOrigin: "https://shop.test", openerRule: { "auto:shop.test:p:open": {} } };
     Object.defineProperty(document, "referrer", { value: "https://shop.test/", configurable: true });
     banner(essentialsBanner);
@@ -172,7 +173,7 @@ test("no second choice is offered when there is nothing to press or hide", async
     banner(`<button>Cookie settings</button><div style="display:none"><label><input type="checkbox"> Analytics</label></div>`);
     const shown = await discoverWith({ A: false });
     const labels = shown.flatMap((r) => Array.from(r.querySelectorAll("button"), (b) => b.textContent));
-    assert.ok(labels.includes("Open it") && !labels.includes("Just hide it"), labels.join(" | "));
+    assert.ok(labels.includes("Open “Cookie settings”") && !labels.includes("Just hide it"), labels.join(" | "));
     shown.forEach((r) => r.host.remove());
 });
 
@@ -183,4 +184,35 @@ test("the prompt's dark style for its secondary buttons is not overridden by the
     const css = roots.at(-1).querySelector("style").textContent;
     assert.ok(css.indexOf("prefers-color-scheme:dark") > css.indexOf("button.ghost{background:#fff"), css);
     roots.at(-1).host.remove();
+});
+
+const full = { ok: false, error: "QuotaExceededError" };
+const panelText = (shown) => shown.filter((r) => r.host.isConnected).map((r) => r.textContent).join();
+const pressIn = async (label) => { Array.from(roots.at(-1).querySelectorAll("button")).find((b) => b.textContent === label).click(); await wait(); };
+
+test("a failed save keeps its message up before the rule runs, and says which part was lost", async (t) => {
+    answer = (m) => m.includes(":open") ? full : { ok: true };
+    t.after(() => { answer = () => ({ ok: true }); delete stored.discoveryPending; });
+    stored.discoveryPending = { ts: Date.now(), fromOrigin: "https://shop.test", openerRule: { "auto:shop.test:p:open": {} } };
+    banner(essentialsBanner);
+    ConsentEngine.singleton = null;
+    const shown = await discoverWith({ A: false });
+    assert.match(panelText(shown), /saved the rule for this page, but not the step that leads to it.*QuotaExceededError/s);
+    assert.equal(ConsentEngine.singleton, null, "a click could reload the page and take the message with it");
+    await pressIn("OK");
+    assert.ok(ConsentEngine.singleton);
+});
+
+test("a failed save from the opened options says nothing was submitted", async (t) => {
+    answer = () => full;
+    t.after(() => { answer = () => ({ ok: true }); });
+    banner(`<button>Accept</button><button id="open">Cookie settings</button>`);
+    document.querySelector("#open").onclick = () => document.querySelector("#cookie-banner").insertAdjacentHTML("beforeend",
+        `<div><label><input type="checkbox"> Analytics cookies</label><label><input type="checkbox"> Marketing cookies</label><button>Save preferences</button></div>`);
+    const shown = await discoverWith({ A: false });
+    await pressIn("Open “Cookie settings”");
+    await new Promise((r) => setTimeout(r, 1000));
+    await pressIn("Save");
+    assert.match(panelText(shown.concat(roots.slice(-1))), /Nothing has been submitted/);
+    await pressIn("OK");
 });

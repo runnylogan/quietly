@@ -57,7 +57,10 @@ chrome.runtime.onMessage.addListener(function (message, sender, reply) {
                     });
                 }
                 return Object.assign({}, customRules, newRule);
-            }).finally(()=>reply());
+            }).then(() => reply({ ok: true }), (e) => {
+                console.warn("Could not save the rule:", e.message);
+                reply({ ok: false, error: e.message });
+            });
 
             return true;
         }
@@ -68,7 +71,10 @@ chrome.runtime.onMessage.addListener(function (message, sender, reply) {
             GDPRConfig.updateCustomRuleLists((customRules)=>{
                 delete customRules[deleteRule];
                 return customRules;
-            }).finally(()=>reply());
+            }).then(() => reply({ ok: true }), (e) => {
+                console.warn("Could not delete the rule:", e.message);
+                reply({ ok: false, error: e.message });
+            });
 
             return true;
         }
@@ -161,7 +167,7 @@ function fetchRules(forceUpdate) {
             if(oldDefaultListIndex !== -1) {
                 console.log("Cleaning old rule list, and replacing with new reference based list...");
                 ruleLists[oldDefaultListIndex] = "https://raw.githubusercontent.com/cavi-au/Consent-O-Matic/master/rules-list.json"
-                GDPRConfig.setRuleLists(ruleLists);
+                GDPRConfig.setRuleLists(ruleLists).catch((e) => console.warn("Could not update the rule list address:", e.message));
             }
 
             chrome.storage.local.get({ cachedEntries: {} }, async function ({ cachedEntries: cachedEntries }) {
@@ -291,7 +297,7 @@ async function fetchRulesList(ruleList) {
 GDPRConfig.getDebugValues().then((config)=>{
     if (config.autoOpenOptionsTab){
         config.autoOpenOptionsTab = false;
-        GDPRConfig.setDebugValues(config);
+        GDPRConfig.setDebugValues(config).catch((e) => console.warn("Could not record that the options page was shown:", e.message));
         chrome.tabs.create({ url: chrome.runtime.getURL("options.html") }, function (tab) {
             console.log("Launched initial onboarding page");
         });

@@ -91,7 +91,8 @@ document.querySelector(".loadCustomButton").addEventListener("click", () => {
 document.querySelector(".deleteCustomButton").addEventListener("click", () => {
     let selectedKey = document.querySelector("#customRules").value;
 
-    chrome.runtime.sendMessage("DeleteCustomRule|" + selectedKey, () => {
+    chrome.runtime.sendMessage("DeleteCustomRule|" + selectedKey, (answer) => {
+        if (!answer?.ok) alert("Couldn’t delete the rule" + (answer?.error ? ": " + answer.error : "."));
         reloadSelectors();
     });
 });
@@ -283,7 +284,11 @@ async function saveCmp(dom, exportJson = false) {
         selection.addRange(range);
         document.execCommand('copy');
     } else {
-        chrome.runtime.sendMessage("AddCustomRule|" + jsonString);
+        chrome.runtime.sendMessage("AddCustomRule|" + jsonString, (answer) => {
+            if (answer?.ok) return;
+            ctrlPressed = false; // the alert takes the keyup after Ctrl+S, which would leave a plain "s" saving
+            alert("Couldn’t save the rule" + (answer?.error ? ": " + answer.error : "."));
+        });
     }
 }
 

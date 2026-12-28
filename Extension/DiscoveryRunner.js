@@ -195,12 +195,23 @@ async function reviewAndSave(ctx, result, dry, notBanner) {
 }
 
 async function saveAndRun({ consentTypes, onHandled }, result) {
-    // Callback form: in every browser this resolves only once the background has stored the rule.
+    // Callback form: in every browser this resolves only once the background has answered. No answer is a failure too.
     const add = (rule) => new Promise((resolve) => chrome.runtime.sendMessage("AddCustomRule|" + JSON.stringify(rule), resolve));
-    await add(result.rule);
-    if (result.openerRule) await add(result.openerRule);
+    let answer = await add(result.rule);
+    const ruleSaved = answer?.ok;
+    if (ruleSaved && result.openerRule) answer = await add(result.openerRule);
 
     started = true; // the page is now mid-way through the new rule: do not discover again on what is left of it
+    if (!answer?.ok) {
+        // Said before the rule runs: its click can reload the page and take the message with it.
+        await showChoicePrompt("Couldn’t save the rule",
+            (ruleSaved ? "I saved the rule for this page, but not the step that leads to it" : "The new rule was not saved")
+            + (answer?.error ? ": " + answer.error : "") + "."
+            // The options are already open here, and only a reload would run the rule on them.
+            + (result.reloadAfterSave ? " Nothing has been submitted: finish the banner yourself." : " I’ll still apply it to this page once."),
+            [["ok", "OK", true]]);
+        if (result.reloadAfterSave) return;
+    }
     if (result.reloadAfterSave) { location.reload(); return; }
 
     // Run it straight away so the user sees it work rather than reloading.
@@ -287,8 +298,8 @@ async function offerRule(ctx, result) {
         const records = result.rule[result.name].methods.some((m) => m.name === "SAVE_CONSENT");
         const other = records && ["binary", press ? "Use “" + press + "”" : "Just hide it", false];
         const choice = await showChoicePrompt("This banner has more options",
-            "It has a “" + manage + "” control. Open it so I can set your preferences there?",
-            [["open", "Open it", true], other, ["no", "Not a banner", false]].filter(Boolean));
+            "I can press “" + manage + "” for you and set your preferences on what it opens.",
+            [["open", "Open “" + manage + "”", true], other, ["no", "Not a banner", false]].filter(Boolean));
         if (choice === "no") await notBanner();
         if (choice === "no" || choice === "close") return;
         if (choice === "open") {

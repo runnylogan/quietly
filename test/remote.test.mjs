@@ -196,3 +196,41 @@ test("every browser's manifest names this fork's author and home", async () => {
         assert.equal(manifest.homepage_url, "https://github.com/runnylogan/quietly", browser);
     }
 });
+
+// Makes the browser refuse writes of one key, as it does when there is no room left.
+function refuse(t, area, key) {
+    const store = chrome.storage[area], set = store.set;
+    store.set = (obj, cb) => { if (!(key in obj)) return set(obj, cb);
+        chrome.runtime.lastError = { message: "QuotaExceededError" }; cb(); delete chrome.runtime.lastError; };
+    t.after(() => { store.set = set; });
+}
+
+test("after a restore that lost its settings, the old ones are not pushed over the backup", async (t) => {
+    repoFiles.clear();
+    await B.setRemote(CFG);
+    await GDPRConfig.setCustomRuleLists(rule("taught:kept.test:y"));
+    assert.equal(await B.pushRemote({ force: true }), "pushed");
+    const before = repoFiles.get("consent-o-matic/backup.json").sha;
+
+    await GDPRConfig.setCustomRuleLists(rule("taught:other.test:y"));
+    refuse(t, "sync", "consentValues");
+    await assert.rejects(B.restoreRemote("replace"), /not all the settings.*Automatic backup is paused until you press “Back up now”/);
+    await GDPRConfig.setCustomRuleLists(rule("taught:taught-after.test:y"));
+    assert.equal(await B.pushRemote(), "held");
+    assert.equal(repoFiles.get("consent-o-matic/backup.json").sha, before);
+    const { message } = await B.getRemoteStatus();
+    assert.match(message, /paused.*Back up now/);
+    assert.doesNotMatch(message, /Restore from GitHub/, "that would undo the restore just made");
+
+    await B.applyBackup({ format: "consent-o-matic-backup", version: 1, customRuleLists: rule("taught:plain.test:y") }, "replace");
+    assert.equal(await B.pushRemote(), "held", "a file with no settings in it puts none back");
+
+    await B.pushRemote({ force: true });
+    await GDPRConfig.setCustomRuleLists(rule("taught:later.test:y"));
+    assert.equal(await B.pushRemote(), "pushed", "Back up now releases the hold");
+});
+
+test("backup settings that could not be saved are not reported as saved", async (t) => {
+    refuse(t, "local", "backupRemote");
+    await assert.rejects(B.setRemote(CFG), /QuotaExceededError/);
+});
