@@ -150,13 +150,24 @@ test("nothing is pressed unasked in a box that is not clearly a cookie banner", 
 
 const essentialsBanner = `<button>Accept</button><button>Essential cookies only</button>`;
 
-test("a rule already saved for the site is not replaced without asking", async () => {
+test("an essentials button replaces the site's earlier rule without a review card", async () => {
     stored.customRuleLists = { "taught:shop.test:other": { detectors: [], methods: [] } };
     banner(essentialsBanner);
+    const before = sent.length;
     const shown = await discoverWith({ A: false });
-    assert.ok(shown.map((r) => r.textContent).join().includes("New cookie banner found"));
-    shown.forEach((r) => r.host.remove());
+    assert.ok(!shown.map((r) => r.textContent).join().includes("New cookie banner found"));
+    assert.equal(sent.slice(before).filter((m) => m.startsWith("AddCustomRule|")).length, 1);
     delete stored.customRuleLists;
+});
+
+test("choosing the essentials button in the more-options prompt saves with no review card", async () => {
+    banner(`<button>Accept</button><button>Essential cookies only</button><button>Cookie settings</button>`);
+    const before = sent.length;
+    await discoverWith({ A: true, F: false });
+    const from = roots.length;
+    await pressIn("Use “Essential cookies only”");
+    assert.ok(!roots.slice(from).map((r) => r.textContent).join().includes("New cookie banner found"));
+    assert.equal(sent.slice(before).filter((m) => m.startsWith("AddCustomRule|")).length, 1);
 });
 
 test("a one-click page reached through the options control keeps the rule that leads there", async () => {
@@ -215,4 +226,33 @@ test("a failed save from the opened options says nothing was submitted", async (
     await pressIn("Save");
     assert.match(panelText(shown.concat(roots.slice(-1))), /Nothing has been submitted/);
     await pressIn("OK");
+});
+
+test("a rule reused from another site is saved and run without asking, even over the site's own", async () => {
+    const html = `<label><input type="checkbox"> Analytics cookies</label><button>Save my choices</button>`;
+    const reusable = () => { banner(html); document.querySelector("#cookie-banner").id = "onetrust-banner-sdk"; };
+    reusable();
+    const source = JSON.parse(JSON.stringify(discover(document, "a.test").rule));
+    for (const existing of [{}, { "taught:shop.test:other": { detectors: [], methods: [] } }]) {
+        stored.customRuleLists = { ...source, ...existing };
+        reusable();
+        const before = sent.length;
+        const shown = await discoverWith({ A: false });
+        assert.ok(!shown.map((r) => r.textContent).join().includes("New cookie banner found"));
+        assert.equal(sent.slice(before).filter((m) => m.startsWith("AddCustomRule|")).length, 1);
+        shown.forEach((r) => r.host.remove());
+    }
+    delete stored.customRuleLists;
+});
+
+test("the chosen reject button is pressed even with a category allowed and no accept button", async () => {
+    banner(`<button id="r">Reject all</button><button>Cookie settings</button>`);
+    const clicked = [];
+    document.querySelector("#r").onclick = () => clicked.push("r");
+    ConsentEngine.topFrameUrl = "shop.test";
+    ConsentEngine.singleton = null;
+    await discoverWith({ A: true, F: false });
+    await pressIn("Use “Reject all”");
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.deepEqual(clicked, ["r"]);
 });

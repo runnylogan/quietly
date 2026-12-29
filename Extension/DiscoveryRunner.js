@@ -110,21 +110,6 @@ function sameControls(rule, banner, rejectOnly) {
     return clicks.length > 0;
 }
 
-/** What the review card shows for a rule that came from another site. */
-function describeRule(body) {
-    const method = (name) => body.methods.find((m) => m.name === name)?.action;
-    const save = clicksIn(method("SAVE_CONSENT"));
-    const binary = save.length > 1 || method("SAVE_CONSENT")?.type === "list";
-    const either = method("SAVE_CONSENT")?.actions?.find((a) => a.type === "ifallowall");
-    return {
-        accept: either?.trueAction?.label, reject: either?.falseAction?.label,
-        save: binary ? undefined : save[0]?.label,
-        manage: clicksIn(method("OPEN_OPTIONS"))[0]?.label,
-        toggles: (method("DO_CONSENT")?.consents || []).map((c) => ({ label: c.toggleAction.label, type: c.type })),
-        confidence: 1
-    };
-}
-
 /** A rule saved on another site that uses the same cookie product and fits this page exactly, or null. */
 export function matchSavedRule(customRules, host, banner, { rejectOnly = false } = {}) {
     const product = productOfElement(banner);
@@ -136,7 +121,7 @@ export function matchSavedRule(customRules, host, banner, { rejectOnly = false }
         try {
             const moved = moveRule(name, body, host);
             const rule = { [moved.name]: moved.body };
-            if (sameControls(rule, banner, rejectOnly)) return { name: moved.name, rule, analysis: describeRule(moved.body), banner, reusedFrom: from, product };
+            if (sameControls(rule, banner, rejectOnly)) return { name: moved.name, rule, banner };
         } catch (e) { console.warn("Quietly discovery: could not check the rule from " + from, e); }
     }
     return null;
@@ -277,16 +262,15 @@ async function offerRule(ctx, result) {
     }
 
     // The user allows nothing and the banner has a button for exactly that: press it, with nothing to ask.
-    // Saving replaces the site's earlier rules, so where there is one the review card asks first.
-    const saved = await GDPRConfig.getCustomRuleLists();
-    if (result.pressNow && dryRun(result.rule).ok && !Object.keys(saved).some((name) => generatedHost(name) === host)) {
+    if (result.pressNow && dryRun(result.rule).ok) {
         await saveAndRun(ctx, result);
         return;
     }
 
-    const reused = !pending && matchSavedRule(saved, host, result.banner, { rejectOnly });
+    // A saved rule from another site where every button and switch matches: nothing to ask either.
+    const reused = !pending && matchSavedRule(await GDPRConfig.getCustomRuleLists(), host, result.banner, { rejectOnly });
     if (reused) {
-        await reviewAndSave(ctx, reused, { ok: true, detail: "Every button and switch matches" }, notBanner);
+        await saveAndRun(ctx, reused);
         return;
     }
 
@@ -319,6 +303,14 @@ async function offerRule(ctx, result) {
             if (choice2 !== "teach") return;
             const taught = await teachMode(host);
             if (taught) await reviewAndSave(ctx, taught, taught.dryRun);
+            return;
+        }
+        // The user picked the reject or essentials-only button by name: nothing left to review.
+        if (choice === "binary" && press && press === reject && dryRun(result.rule).ok) {
+            // With no accept button the rule presses reject only when nothing is allowed: they asked for it regardless.
+            const { actions } = result.rule[result.name].methods.find((m) => m.name === "SAVE_CONSENT").action;
+            actions.forEach((a, i) => { if (a.type === "ifallownone") actions[i] = a.trueAction; });
+            await saveAndRun(ctx, result);
             return;
         }
     }

@@ -20,16 +20,20 @@ taught it safe.
 ### Banners with no rule
 
 - **Discovery.** Quietly looks for a cookie banner that no rule covers, works out its buttons and
-  switches, checks them against the page and offers you a rule to review before saving.
+  switches, checks them against the page and offers you a rule to review before saving, except in
+  the cases below that save without asking.
 - **Teach this site.** When discovery gets it wrong, point at the banner, its switches and its buttons
   and Quietly builds the rule from your clicks.
 - **Not a banner.** Flag a false prompt and that box is not offered again on that site.
 - **One-click refusal.** With every category turned off, a clear "reject" or "essentials only" button is
-  pressed without asking.
-- **Reuse across sites.** A rule saved on one site is offered on another that uses the same cookie
-  product, only when every button and switch matches, and after you confirm it.
+  pressed without asking. Where a banner has more options, choosing that button in Quietly's prompt
+  saves the rule with no review either.
+- **Reuse across sites.** A rule saved on one site is applied on another that uses the same cookie
+  product without asking, only when every button and switch matches.
 
-Discovery is guesswork. Check what it offers before saving. Reuse and one-click refusal are the newest
+A rule saved without asking replaces any rule that site already had, including one you taught.
+
+Discovery is guesswork. Check what it offers before saving, when it asks. Reuse and one-click refusal are the newest
 parts and have had little use on real sites.
 
 ### Keeping your rules

@@ -51,9 +51,6 @@ test("the same product with the same controls gets the rule, moved to this site"
     const found = matchSavedRule(saved, "b.test", document.querySelector("#onetrust-banner-sdk"));
     assert.ok(found);
     assert.match(found.name, /^auto:b\.test:/);
-    assert.equal(found.reusedFrom, "a.test");
-    assert.deepEqual(found.analysis.toggles.map((t) => t.label), ["Advertising cookies", "Analytics cookies"]);
-    assert.equal(found.analysis.save, "Save my choices");
     assert.match(JSON.stringify(found.rule[found.name].detectors), /b\\\\\.test/);
     assert.doesNotMatch(JSON.stringify(found.rule[found.name].detectors), /a\\\\\.test/);
 });
@@ -73,21 +70,26 @@ test("anything that differs means no reuse", () => {
     assert.equal(matchSavedRule(unlabelled, "b.test", document.querySelector("[role=dialog]")), null, "saved before labels");
 });
 
-test("discovery offers the other site's rule and saves it on one click", async () => {
+const visit = async (n, rules) => {
     page(banner());
-    data.customRuleLists = saved;
-    const runner = await import("../Extension/DiscoveryRunner.js?visit=1");
+    data.customRuleLists = rules;
+    const runner = await import("../Extension/DiscoveryRunner.js?visit=" + n);
     runner.runDiscovery({ host: "b.test", consentTypes: {}, generalSettings: {}, onHandled: () => {} }).catch((e) => console.error(e));
     await new Promise((r) => setTimeout(r, 40));
-    const card = roots.find((r) => r.host.isConnected);
-    assert.match(card.textContent, /Same OneTrust banner as a\.test/);
-    // The header captures the pointer for dragging, so a mouse click on a button inside it never arrives.
-    assert.equal(card.querySelector("button[aria-label=Close]").closest("header"), null);
-    Array.from(card.querySelectorAll("button")).find((b) => b.textContent === "Save").click();
-    await new Promise((r) => setTimeout(r, 40));
+    return roots.find((r) => r.host.isConnected && r.querySelector("button[aria-label=Close]"));
+};
+
+test("discovery saves the other site's rule without a review card", async () => {
+    assert.equal(await visit(1, saved), undefined);
     const added = sent.filter((m) => m.startsWith("AddCustomRule|"));
     assert.equal(added.length, 1);
     assert.match(Object.keys(JSON.parse(added[0].slice(14)))[0], /^auto:b\.test:/);
+});
+
+// The header captures the pointer for dragging, so a mouse click on a button inside it never arrives.
+test("the review card's Close button is outside its draggable header", async () => {
+    const card = await visit(2, {});
+    assert.equal(card.querySelector("button[aria-label=Close]").closest("header"), null);
 });
 
 // Seen in a real browser: the box discovery picks can be a wrapper, so the rule's selectors never name the product.

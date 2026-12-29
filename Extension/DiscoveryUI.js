@@ -155,7 +155,7 @@ export function showReview(result, dryRun) {
             return sel;
         });
 
-        const conf = result.reusedFrom ? ["Matches " + result.reusedFrom, "ok"] : a.confidence >= 0.8 ? ["High confidence", "ok"] : a.confidence >= 0.6 ? ["Medium confidence", "warn"] : ["Low confidence", "bad"];
+        const conf = a.confidence >= 0.8 ? ["High confidence", "ok"] : a.confidence >= 0.6 ? ["Medium confidence", "warn"] : ["Low confidence", "bad"];
         const dry = dryRun.ok ? ["All buttons found", "ok"] : ["Check failed", "bad"];
 
         const rows = [];
@@ -180,9 +180,7 @@ export function showReview(result, dryRun) {
         const card = el("div", { class: "card closable", role: "dialog", "aria-label": "Quietly: new banner" },
             el("header", {}, el("div", { class: "dot" }, "Q"),
                 el("div", {}, el("h1", {}, "New cookie banner found"),
-                    el("div", { class: "muted" }, result.reusedFrom
-                    ? `Same ${result.product} banner as ${result.reusedFrom}. Check it, then save.`
-                    : "No rule covers this site yet."))),
+                    el("div", { class: "muted" }, "No rule covers this site yet."))),
             el("div", { class: "body" },
                 el("div", { class: "row", style: "border-top:0" },
                     el("span", { class: "badge " + conf[1] }, conf[0]), el("span", { class: "badge " + dry[1], title: dryRun.detail || "" }, dry[0])),

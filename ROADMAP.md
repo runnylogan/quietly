@@ -9,9 +9,9 @@ Markers: `[ ]` to do, `[~]` started (say where it stands), `[x]` done,
 - [x] **Signed, self-updating Firefox build** (26 December 2026): unlisted on AMO, released on GitHub; Jason saw 1.2.28 update itself to 1.2.29.
 - [x] **Repository renamed to `quietly`** (26 December 2026): Jason saw 1.2.29 update to 1.2.30 through GitHub's redirect. Never create another repository called `Consent-O-Matic`, or the redirect stops.
 - [x] Repository tidy-up (26 December 2026): README covers only the differences, tests run on GitHub, minor dependency updates.
-- [~] **Reuse a saved rule on other sites with the same cookie product**: built with a one-time confirmation; not yet seen on two real sites.
+- [~] **Reuse a saved rule on other sites with the same cookie product**: the confirmation is gone (see below); not yet seen on two real sites.
 - [~] **Press a one-click "essentials only" button without asking** when every category is off; the other prompt's button now names what it will press: in 1.2.25; the unasked click is not yet seen on a real site (the one site tried asked, because a category was allowed).
-- [ ] **Drop the confirmation click** on reused rules, once reuse has proved reliable (asked by Jason, 22 December 2026).
+- [~] **No confirmation click on reused rules** (asked by Jason, 28 December 2026, before reuse was seen on real sites): also none when replacing a site's rule, or after choosing the reject or essentials button in the "more options" prompt. Released in 1.2.33; not yet seen in a browser. Open: a reused rule that fails, or that you delete, is saved and run again on the next visit with no card.
 - [ ] Try the current build on real sites: teach, reload, reuse, "Not a banner", Back up now.
 - [~] **A failed rule save now says so** (27 December 2026), on the site's page and in the editor: released in 1.2.31; not yet seen in a browser.
 - [~] **A restore stops if the safety snapshot cannot be written, and a failed delete says so** (28 December 2026): released in 1.2.31; not yet seen in a browser.

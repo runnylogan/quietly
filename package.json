@@ -1,6 +1,6 @@
 {
   "name": "consent-o-matic",
-  "version": "1.2.32",
+  "version": "1.2.33",
   "description": "A browser extension that tries to fill out GDPR consent popups for you",
   "license": "MIT",
   "repository": {
